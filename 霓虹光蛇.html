@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>霓虹光蛇 / Neon Serpent</title>
+<style>
+/* SECTION: base */
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{
+  background:radial-gradient(circle at 50% 0%,#141a34 0%,#0a0e1e 45%,#04060e 100%);
+  color:#dbe6ff;
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",Arial,sans-serif;
+  display:flex;align-items:center;justify-content:center;
+  min-height:100dvh;overflow:hidden;
+  user-select:none;-webkit-user-select:none;
+}
+#app{display:flex;flex-direction:column;align-items:center;gap:8px;padding:8px;width:100%;max-width:560px}
+
+/* SECTION: hud */
+.hud{width:100%;display:flex;gap:8px}
+.stat{
+  flex:1 1 0;min-width:0;
+  background:rgba(110,240,190,.07);
+  border:1px solid rgba(110,240,190,.18);
+  border-radius:10px;padding:6px 10px;
+  display:flex;flex-direction:column;gap:2px;
+}
+.stat b{font-size:16px;font-weight:600;color:#e6fff5;letter-spacing:.5px;font-variant-numeric:tabular-nums}
+.stat span{font-size:10px;color:#5f8b80;letter-spacing:1px;text-transform:uppercase}
+.stat.gold{background:rgba(255,210,110,.08);border-color:rgba(255,210,110,.2)}
+.stat.gold b{color:#ffeab8}
+.stat.gold span{color:#8f7a45}
+
+/* SECTION: stage */
+#stageWrap{position:relative;width:100%;display:flex;justify-content:center}
+#stage{display:block;border-radius:14px;background:#060a14;
+  box-shadow:0 0 0 1px rgba(110,240,190,.16),0 18px 50px -18px rgba(0,0,0,.9),0 0 70px -22px rgba(70,240,180,.4)}
+.overlay{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  border-radius:14px;background:rgba(4,7,14,.84);backdrop-filter:blur(6px);
+  -webkit-backdrop-filter:blur(6px);text-align:center;padding:20px;
+}
+.overlay[hidden]{display:none}
+.panel{max-width:320px;display:flex;flex-direction:column;gap:12px;align-items:center}
+.panel h1{font-size:26px;letter-spacing:2px;font-weight:700;
+  background:linear-gradient(120deg,#7bffd0,#5ee0ff 55%,#a98bff);
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+.panel .sub{font-size:11px;letter-spacing:3px;color:#5c7f78;text-transform:uppercase}
+.panel p{font-size:13px;line-height:1.7;color:#96b3ae}
+.panel .big{font-size:34px;font-weight:700;color:#eafff8;font-variant-numeric:tabular-nums}
+.panel .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.btn{
+  border:1px solid rgba(110,240,190,.32);
+  background:linear-gradient(180deg,rgba(90,230,180,.2),rgba(40,150,120,.12));
+  color:#e2fff5;font-size:14px;font-weight:600;letter-spacing:1px;
+  padding:11px 22px;border-radius:11px;cursor:pointer;min-height:44px;
+  transition:transform .12s ease,box-shadow .2s ease;font-family:inherit;
+}
+.btn:active{transform:scale(.96)}
+.btn.primary{
+  background:linear-gradient(180deg,#22c98f,#1a9fd0);
+  border-color:rgba(180,255,230,.5);
+  box-shadow:0 8px 26px -10px rgba(40,220,170,.9);
+}
+.btn.ghost{background:rgba(255,255,255,.05);font-size:12px;padding:9px 16px}
+
+/* SECTION: controls */
+.dpad{
+  width:100%;display:grid;grid-template-columns:repeat(3,1fr);
+  grid-template-rows:repeat(2,52px);gap:8px;max-width:320px;
+}
+.dpad button{
+  border:1px solid rgba(110,240,190,.22);
+  background:rgba(110,240,190,.08);
+  color:#c8f5e8;border-radius:12px;font-size:16px;font-family:inherit;
+  display:flex;align-items:center;justify-content:center;
+  cursor:pointer;transition:background .15s ease,transform .1s ease;min-width:0;
+}
+.dpad button:active{background:rgba(110,240,190,.28);transform:scale(.95)}
+.dpad .up{grid-column:2;grid-row:1}
+.dpad .left{grid-column:1;grid-row:2}
+.dpad .down{grid-column:2;grid-row:2}
+.dpad .right{grid-column:3;grid-row:2}
+.dpad .pause{grid-column:1/4;grid-row:3;height:40px;font-size:12px;letter-spacing:2px}
+.dpad{grid-template-rows:repeat(2,52px) 40px}
+
+.tips{font-size:10.5px;color:#4e6b66;letter-spacing:.5px;text-align:center;line-height:1.6}
+
+@media (max-width:400px){
+  .stat b{font-size:14px}
+  .panel h1{font-size:22px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- SECTION: hud -->
+  <div class="hud">
+    <div class="stat"><span>Score</span><b id="scoreV">0</b></div>
+    <div class="stat"><span>Length</span><b id="lenV">3</b></div>
+    <div class="stat gold"><span>Best</span><b id="bestV">0</b></div>
+  </div>
+
+  <!-- SECTION: stage -->
+  <div id="stageWrap">
+    <canvas id="stage"></canvas>
+
+    <div class="overlay" id="ovStart">
+      <div class="panel">
+        <div class="sub">Neon Serpent</div>
+        <h1>霓虹光蛇</h1>
+        <p>吞下能量球，蛇身越拉越长。<br>撞墙或咬到自己，光就熄了。</p>
+        <button class="btn primary" id="btnStart">开始游动</button>
+        <div class="tips">最高分 <b id="bestStart">0</b>　·　键盘／触控／滑动均可</div>
+      </div>
+    </div>
+
+    <div class="overlay" id="ovPause" hidden>
+      <div class="panel">
+        <div class="sub">Paused</div>
+        <h1>暂停</h1>
+        <div class="row">
+          <button class="btn primary" id="btnResume">继续</button>
+          <button class="btn ghost" id="btnRestart">重新开始</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="overlay" id="ovOver" hidden>
+      <div class="panel">
+        <div class="sub">Light Out</div>
+        <h1 id="overTitle">光熄灭了</h1>
+        <div class="big" id="finalScore">0</div>
+        <p id="overMsg">再来一次？</p>
+        <button class="btn primary" id="btnAgain">再战一局</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SECTION: controls -->
+  <div class="dpad">
+    <button class="up" id="bUp" aria-label="上">▲</button>
+    <button class="left" id="bLeft" aria-label="左">◀</button>
+    <button class="down" id="bDown" aria-label="下">▼</button>
+    <button class="right" id="bRight" aria-label="右">▶</button>
+    <button class="pause" id="bPause" aria-label="暂停">暂停 / 继续</button>
+  </div>
+  <div class="tips">方向键或 WASD 转向　空格暂停　也可在画面上滑动</div>
+</div>
+
+<script>
+/* SECTION: constants */
+const COLS = 21, ROWS = 21, CELL = 26;
+const W = COLS * CELL, H = ROWS * CELL;
+const BEST_KEY = 'neonSerpent.best.v1';
+
+/* SECTION: canvas / fit */
+const cv = document.getElementById('stage');
+const ctx = cv.getContext('2d');
+
+function fit(){
+  const wrap = document.getElementById('stageWrap');
+  const availW = wrap.clientWidth || W;
+  const availH = Math.max(240, window.innerHeight - 250);
+  const s = Math.min(availW / W, availH / H, 1.3);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cv.style.width = (W * s) + 'px';
+  cv.style.height = (H * s) + 'px';
+  cv.width = Math.round(W * s * dpr);
+  cv.height = Math.round(H * s * dpr);
+  ctx.setTransform(s * dpr, 0, 0, s * dpr, 0, 0);
+  G.scale = s;
+}
+
+/* SECTION: state */
+const G = {
+  snake: [],
+  dir: { x: 1, y: 0 },
+  queue: [],
+  food: null,
+  score: 0,
+  best: 0,
+  mode: 'start',      // start | playing | paused | over
+  acc: 0,
+  stepMs: 132,
+  grow: 0,
+  flash: 0,
+  shake: 0,
+  particles: [],
+  deadAt: 0,
+  scale: 1,
+  pulse: 0
+};
+
+function cellKey(x, y){ return x + ',' + y; }
+
+function randFreeCell(){
+  const occ = Object.create(null);
+  for (let i = 0; i < G.snake.length; i++){
+    occ[cellKey(G.snake[i].x, G.snake[i].y)] = 1;
+  }
+  const free = [];
+  for (let y = 0; y < ROWS; y++){
+    for (let x = 0; x < COLS; x++){
+      if (!occ[cellKey(x, y)]) free.push({ x: x, y: y });
+    }
+  }
+  if (!free.length) return null;
+  return free[Math.floor(Math.random() * free.length)];
+}
+
+function placeFood(){
+  G.food = randFreeCell();
+  if (!G.food){
+    // 满屏即通关
+    G.mode = 'over';
+    document.getElementById('overTitle').textContent = '满屏了';
+    document.getElementById('overMsg').textContent = '整个空间都被你占满，最高分 ' + G.best;
+    document.getElementById('finalScore').textContent = String(G.score);
+    document.getElementById('ovOver').hidden = false;
+  }
+}
+
+/* SECTION: flow */
+function startGame(){
+  const midY = Math.floor(ROWS / 2);
+  G.snake = [
+    { x: 4, y: midY },
+    { x: 3, y: midY },
+    { x: 2, y: midY }
+  ];
+  G.dir = { x: 1, y: 0 };
+  G.queue = [];
+  G.score = 0;
+  G.grow = 0;
+  G.acc = 0;
+  G.stepMs = 132;
+  G.flash = 0;
+  G.shake = 0;
+  G.particles = [];
+  G.mode = 'playing';
+  hideOverlays();
+  placeFood();
+  syncHUD();
+}
+
+function hideOverlays(){
+  document.getElementById('ovStart').hidden = true;
+  document.getElementById('ovPause').hidden = true;
+  document.getElementById('ovOver').hidden = true;
+}
+
+function pauseGame(){
+  if (G.mode !== 'playing') return;
+  G.mode = 'paused';
+  document.getElementById('ovPause').hidden = false;
+}
+
+function resumeGame(){
+  if (G.mode !== 'paused') return;
+  G.mode = 'playing';
+  document.getElementById('ovPause').hidden = true;
+}
+
+function togglePause(){
+  if (G.mode === 'playing') pauseGame();
+  else if (G.mode === 'paused') resumeGame();
+}
+
+function gameOver(){
+  G.mode = 'over';
+  G.deadAt = performance.now();
+  G.shake = 12;
+  for (let i = 0; i < G.snake.length; i++){
+    spawnParticles(G.snake[i].x * CELL + CELL / 2, G.snake[i].y * CELL + CELL / 2, i === 0 ? '#ffffff' : '#4de8b0');
+  }
+  if (G.score > G.best){
+    G.best = G.score;
+    try { localStorage.setItem(BEST_KEY, String(G.best)); } catch (e) {}
+  }
+  document.getElementById('overTitle').textContent = '光熄灭了';
+  document.getElementById('finalScore').textContent = String(G.score);
+  document.getElementById('overMsg').textContent =
+    G.score >= G.best && G.score > 0
+      ? '新纪录！蛇长 ' + G.snake.length
+      : '蛇长 ' + G.snake.length + '，最高分 ' + G.best;
+  document.getElementById('ovOver').hidden = false;
+  syncHUD();
+}
+
+function syncHUD(){
+  document.getElementById('scoreV').textContent = String(G.score);
+  document.getElementById('lenV').textContent = String(G.snake.length);
+  document.getElementById('bestV').textContent = String(G.best);
+}
+
+function spawnParticles(px, py, col){
+  for (let i = 0; i < 6; i++){
+    const a = Math.random() * Math.PI * 2;
+    const sp = 50 + Math.random() * 180;
+    G.particles.push({
+      x: px, y: py,
+      vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+      life: .45 + Math.random() * .45, max: .9,
+      col: col, r: 1.4 + Math.random() * 2.2
+    });
+  }
+}
+
+/* SECTION: input direction */
+function turn(nx, ny){
+  if (G.mode !== 'playing') return;
+  // 以队列中最后一个方向为基准，避免同一 tick 内连按两次导致自撞
+  const base = G.queue.length ? G.queue[G.queue.length - 1] : G.dir;
+  if (base.x === -nx && base.y === -ny) return;   // 禁止反向
+  if (base.x === nx && base.y === ny) return;     // 重复方向忽略
+  if (G.queue.length >= 2) G.queue.shift();
+  G.queue.push({ x: nx, y: ny });
+}
+
+/* SECTION: step */
+function step(){
+  if (G.queue.length){
+    G.dir = G.queue.shift();
+  }
+  const head = { x: G.snake[0].x + G.dir.x, y: G.snake[0].y + G.dir.y };
+
+  // 撞墙
+  if (head.x < 0 || head.x >= COLS || head.y < 0 || head.y >= ROWS){
+    gameOver();
+    return;
+  }
+  // 自撞（尾巴即将移开的那格不算）
+  const willGrow = G.grow > 0;
+  const limit = willGrow ? G.snake.length : G.snake.length - 1;
+  for (let i = 0; i < limit; i++){
+    if (G.snake[i].x === head.x && G.snake[i].y === head.y){
+      gameOver();
+      return;
+    }
+  }
+
+  G.snake.unshift(head);
+
+  // 吃到食物
+  if (G.food && head.x === G.food.x && head.y === G.food.y){
+    G.score += 10 + Math.floor(G.snake.length / 4);
+    G.grow += 2;
+    G.flash = 1;
+    G.pulse = 1;
+    spawnParticles(head.x * CELL + CELL / 2, head.y * CELL + CELL / 2, '#ffd66b');
+    placeFood();
+    // 逐段加速，留一个下限
+    G.stepMs = Math.max(62, G.stepMs - 1.6);
+    syncHUD();
+  }
+
+  if (G.grow > 0){
+    G.grow--;
+  } else {
+    G.snake.pop();
+  }
+  syncHUD();
+}
+
+/* SECTION: drawing */
+function roundRect(c, x, y, w, h, r){
+  const rr = Math.min(r, w / 2, h / 2);
+  c.beginPath();
+  c.moveTo(x + rr, y);
+  c.arcTo(x + w, y, x + w, y + h, rr);
+  c.arcTo(x + w, y + h, x, y + h, rr);
+  c.arcTo(x, y + h, x, y, rr);
+  c.arcTo(x, y, x + w, y, rr);
+  c.closePath();
+}
+
+function drawBg(){
+  ctx.fillStyle = '#060a14';
+  ctx.fillRect(0, 0, W, H);
+
+  const g = ctx.createRadialGradient(W / 2, H / 2, 20, W / 2, H / 2, H * .75);
+  g.addColorStop(0, 'rgba(40,180,140,.10)');
+  g.addColorStop(1, 'rgba(10,20,40,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+
+  // 细网格
+  ctx.strokeStyle = 'rgba(110,240,190,.045)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = 1; x < COLS; x++){
+    ctx.moveTo(x * CELL + .5, 0);
+    ctx.lineTo(x * CELL + .5, H);
+  }
+  for (let y = 1; y < ROWS; y++){
+    ctx.moveTo(0, y * CELL + .5);
+    ctx.lineTo(W, y * CELL + .5);
+  }
+  ctx.stroke();
+
+  // 边界
+  ctx.strokeStyle = 'rgba(110,240,190,.22)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(1, 1, W - 2, H - 2);
+}
+
+function drawFood(t){
+  if (!G.food) return;
+  const cx = G.food.x * CELL + CELL / 2;
+  const cy = G.food.y * CELL + CELL / 2;
+  const wob = 1 + Math.sin(t / 240) * .14;
+  const r = CELL * .3 * wob;
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const g = ctx.createRadialGradient(cx, cy, 1, cx, cy, r * 3.2);
+  g.addColorStop(0, 'rgba(255,220,130,.92)');
+  g.addColorStop(.35, 'rgba(255,170,60,.45)');
+  g.addColorStop(1, 'rgba(255,140,40,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 3.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#ffe9a8';
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawSnake(t){
+  const n = G.snake.length;
+  if (!n) return;
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+
+  // 外发光晕
+  for (let i = 0; i < n; i++){
+    const s = G.snake[i];
+    const cx = s.x * CELL + CELL / 2;
+    const cy = s.y * CELL + CELL / 2;
+    const fade = 1 - (i / Math.max(1, n)) * .55;
+    const rad = CELL * .95 * fade;
+    const g = ctx.createRadialGradient(cx, cy, 1, cx, cy, rad);
+    const headish = i === 0;
+    g.addColorStop(0, headish ? 'rgba(190,255,240,.55)' : 'rgba(60,230,170,.34)');
+    g.addColorStop(1, 'rgba(30,180,140,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // 身体实体
+  for (let i = n - 1; i >= 0; i--){
+    const s = G.snake[i];
+    const px = s.x * CELL, py = s.y * CELL;
+    const fade = 1 - (i / Math.max(1, n)) * .5;
+    const inset = 2 + (1 - fade) * 1.6;
+    const w = CELL - inset * 2;
+
+    let col1, col2;
+    if (i === 0){
+      col1 = '#c9fff0'; col2 = '#2fe3a8';
+    } else {
+      const mix = i / Math.max(1, n);
+      col1 = 'rgba(' + Math.round(90 + 60 * (1 - mix)) + ',' + Math.round(240 - 40 * mix) + ',190,' + (.55 + .4 * fade) + ')';
+      col2 = 'rgba(' + Math.round(30 + 40 * (1 - mix)) + ',' + Math.round(180 - 40 * mix) + ',150,' + (.5 + .35 * fade) + ')';
+    }
+
+    const lg = ctx.createLinearGradient(px, py, px + CELL, py + CELL);
+    lg.addColorStop(0, col1);
+    lg.addColorStop(1, col2);
+    ctx.fillStyle = lg;
+    roundRect(ctx, px + inset, py + inset, w, w, 6);
+    ctx.fill();
+  }
+
+  // 蛇眼
+  const h = G.snake[0];
+  const hx = h.x * CELL + CELL / 2;
+  const hy = h.y * CELL + CELL / 2;
+  const dx = G.dir.x, dy = G.dir.y;
+  const perpX = -dy, perpY = dx;
+  const off = CELL * .17;
+  const fw = CELL * .16;
+  ctx.fillStyle = '#04231a';
+  for (let sgn = -1; sgn <= 1; sgn += 2){
+    const ex = hx + dx * off + perpX * off * sgn;
+    const ey = hy + dy * off + perpY * off * sgn;
+    ctx.beginPath();
+    ctx.arc(ex, ey, fw, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawParticles(dt){
+  for (let i = G.particles.length - 1; i >= 0; i--){
+    const p = G.particles[i];
+    p.life -= dt;
+    if (p.life <= 0){ G.particles.splice(i, 1); continue; }
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vx *= .96;
+    p.vy *= .96;
+    const a = Math.max(0, p.life / p.max);
+    ctx.globalAlpha = a * .9;
+    ctx.fillStyle = p.col;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r * a, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function render(dt, t){
+  ctx.save();
+  if (G.shake > 0){
+    ctx.translate((Math.random() - .5) * G.shake, (Math.random() - .5) * G.shake);
+  }
+  drawBg();
+
+  // 吃食闪光
+  if (G.flash > 0){
+    ctx.globalAlpha = G.flash * .12;
+    ctx.fillStyle = '#ffd66b';
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = 1;
+  }
+
+  drawFood(t);
+  drawSnake(t);
+  drawParticles(dt);
+  ctx.restore();
+
+  if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 42);
+  if (G.flash > 0) G.flash = Math.max(0, G.flash - dt * 3);
+}
+
+/* SECTION: loop */
+let lastT = 0;
+function loop(t){
+  if (!lastT) lastT = t;
+  let dt = (t - lastT) / 1000;
+  lastT = t;
+  if (dt > .1) dt = .1;
+
+  if (G.mode === 'playing'){
+    G.acc += dt * 1000;
+    let guard = 0;
+    while (G.acc >= G.stepMs && G.mode === 'playing' && guard < 6){
+      G.acc -= G.stepMs;
+      step();
+      guard++;
+    }
+  }
+
+  render(dt, t);
+  requestAnimationFrame(loop);
+}
+
+/* SECTION: keyboard */
+document.addEventListener('keydown', function(e){
+  const k = e.key;
+  if (k === 'ArrowUp' || k === 'w' || k === 'W'){ turn(0, -1); e.preventDefault(); }
+  else if (k === 'ArrowDown' || k === 's' || k === 'S'){ turn(0, 1); e.preventDefault(); }
+  else if (k === 'ArrowLeft' || k === 'a' || k === 'A'){ turn(-1, 0); e.preventDefault(); }
+  else if (k === 'ArrowRight' || k === 'd' || k === 'D'){ turn(1, 0); e.preventDefault(); }
+  else if (k === ' '){
+    if (G.mode === 'start' || G.mode === 'over') startGame();
+    else togglePause();
+    e.preventDefault();
+  } else if (k === 'p' || k === 'P'){
+    togglePause();
+    e.preventDefault();
+  } else if (k === 'Enter'){
+    if (G.mode === 'start' || G.mode === 'over') startGame();
+  }
+});
+
+/* SECTION: touch */
+document.getElementById('bUp').addEventListener('pointerdown', function(e){ e.preventDefault(); turn(0, -1); });
+document.getElementById('bDown').addEventListener('pointerdown', function(e){ e.preventDefault(); turn(0, 1); });
+document.getElementById('bLeft').addEventListener('pointerdown', function(e){ e.preventDefault(); turn(-1, 0); });
+document.getElementById('bRight').addEventListener('pointerdown', function(e){ e.preventDefault(); turn(1, 0); });
+document.getElementById('bPause').addEventListener('pointerdown', function(e){
+  e.preventDefault();
+  if (G.mode === 'start' || G.mode === 'over') startGame();
+  else togglePause();
+});
+
+(function(){
+  let sx = 0, sy = 0, armed = false, fired = false;
+  cv.addEventListener('pointerdown', function(e){
+    cv.setPointerCapture(e.pointerId);
+    sx = e.clientX; sy = e.clientY; armed = true; fired = false;
+  });
+  cv.addEventListener('pointermove', function(e){
+    if (!armed || fired) return;
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    const th = 22;
+    if (Math.abs(dx) < th && Math.abs(dy) < th) return;
+    if (Math.abs(dx) > Math.abs(dy)) turn(dx > 0 ? 1 : -1, 0);
+    else turn(0, dy > 0 ? 1 : -1);
+    fired = true;
+  });
+  cv.addEventListener('pointerup', function(e){
+    if (armed && !fired){
+      const dx = e.clientX - sx, dy = e.clientY - sy;
+      if (Math.abs(dx) < 14 && Math.abs(dy) < 14){
+        if (G.mode === 'start' || G.mode === 'over') startGame();
+        else togglePause();
+      }
+    }
+    armed = false;
+  });
+})();
+
+/* SECTION: buttons */
+document.getElementById('btnStart').addEventListener('click', startGame);
+document.getElementById('btnAgain').addEventListener('click', startGame);
+document.getElementById('btnResume').addEventListener('click', resumeGame);
+document.getElementById('btnRestart').addEventListener('click', function(){
+  document.getElementById('ovPause').hidden = true;
+  startGame();
+});
+
+/* SECTION: boot */
+(function boot(){
+  try {
+    const v = localStorage.getItem(BEST_KEY);
+    if (v) G.best = parseInt(v, 10) || 0;
+  } catch (e) { G.best = 0; }
+  document.getElementById('bestStart').textContent = String(G.best);
+  document.getElementById('bestV').textContent = String(G.best);
+  G.snake = [{ x: 4, y: 10 }, { x: 3, y: 10 }, { x: 2, y: 10 }];
+  G.food = { x: 12, y: 10 };
+  fit();
+  window.addEventListener('resize', fit);
+  window.addEventListener('orientationchange', function(){ setTimeout(fit, 120); });
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
